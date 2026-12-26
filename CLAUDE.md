@@ -4,14 +4,14 @@ Reads the weather for a location every few minutes and alerts (email first) when
 for a specific kind of photography: a colourful sunset or sunrise, fog, blue hour, very clear and dry
 air with long visibility, and so on. Each kind of photography is a **detector** with its own rules.
 
-This file says *how* to work here. Two more documents will join it, and each has one job:
+This file says *how* to work here. Two more documents go with it, and each has one job:
 - `docs/SPEC.md`: *what* each stage must do (its inputs, outputs and invariants), cited as "spec §n".
   If the code and the spec disagree, either the code has a bug or the spec gets a deliberate
   amendment. Neither drifts silently.
 - `docs/ROADMAP.md`: *what gets built, in what order*: the data sources chosen, the detectors planned,
   the open questions.
 
-Neither exists yet. Write `docs/SPEC.md` before the first stage's code.
+Decisions that took real investigation are recorded in `docs/adr/` (format in its README).
 
 ## Pipeline
 
