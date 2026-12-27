@@ -9,20 +9,42 @@ updated.
 
 ## §0 The tick
 
-The service runs one **tick** a minute. A tick is the four stages in order:
+### §0.1 What a tick does
+
+Once a minute, the service runs one **tick**. A tick runs the four stages for each tracked location
+(§8):
 
 ```
-now ─► ingest ─► WeatherSnapshot ─► sky ─► SkyContext ─► detect ─► list[Opportunity] ─► notify ─► list[Alert]
+for each Location being tracked:
+  now ─► ingest ─► WeatherSnapshot ─► sky ─► SkyContext ─► detect ─► list[Opportunity]
+                                                                          │
+for each Subscription on that location:                                  ▼
+                                                   notify(user, subscription) ─► list[Alert]
 ```
+
+The engine (ingest, sky, detect) runs once per location, whatever the number of users, and knows
+nothing about users. Only notify sees users.
 
 - `now` is a timezone-aware UTC `datetime`, read once at the boundary and passed down. No stage reads the
   clock.
 - A tick is idempotent: running it twice with the same `now` and the same cached data sends nothing new
   the second time.
-- A tick that fails is logged and skipped. The next tick starts fresh. One failed source does not fail
-  the tick (§1.4).
-- Location: one fixed point from `config/location.yaml` (`name`, `lat`, `lon`, `elevation_m`,
-  `timezone`). Multiple locations are out of scope for v1.
+- If one location fails, that is logged and the tick carries on with the other locations. One failed
+  source does not fail a location (§1.4).
+- The engine detects for every detector, whether or not anyone follows it. Filtering by profile happens
+  in notify. That keeps the engine's output the same for everyone, and cacheable.
+
+### §0.2 The loop
+
+- `golden-blue run` is one long-running process. It starts a tick at the start of each minute (second 0
+  UTC). Ticks never overlap.
+- If a tick runs past the next minute, the missed minute is skipped, with a WARNING. There is no
+  catch-up burst.
+- On SIGTERM or SIGINT, the current tick finishes, then the process exits 0. systemd restarts it on
+  failure (`Restart=on-failure`).
+- A tick has a time budget (default 45 s). Network calls have timeouts that fit inside it.
+- Users, locations and subscriptions are re-read from `state.db` at the start of each tick, so a change
+  made through the CLI applies from the next minute without a restart.
 
 ## §1 Ingest → `WeatherSnapshot`
 
@@ -81,17 +103,30 @@ A **`WeatherPoint`** is those fields plus `valid_at` (UTC), `source` and `is_for
 
 - A source is fetched only when its cached reading is older than `update_interval`. Otherwise the cache
   is used.
-- Every successful raw response is cached under `data/raw/<source>/<UTC date>/<UTC time>.json` before
+- Every successful raw response is cached under `data/raw/<source>/<weather key>/<UTC date>/<UTC time>.json` (§1.5) before
   it is parsed. Parsing reads from the cache, so any tick can be replayed (§6).
 - A failed fetch raises inside the source. `ingest` catches that source's error, logs a WARNING, and
   goes on with the other sources and any still-fresh cached reading. A failure is never written to the
   cache.
-- If every source fails and nothing fresh is cached, `ingest` raises and the tick is skipped.
+- If every source fails and nothing fresh is cached, `ingest` raises and that location is skipped for
+  this tick.
 - Each source has a rate limit, and requests in a day never exceed it.
+
+### §1.5 Sharing weather between locations
+
+- Each location has a **weather key**: its coordinates rounded to 0.01° (about 1 km). Locations with the
+  same key share the same fetches and cache entries. Weather models are coarser than 1 km anyway.
+- `sky` always uses a location's exact coordinates, since sun times change measurably over a few
+  kilometres.
+- Several weather keys may be batched into one request where a source supports it. The rate limit is
+  per source, across all locations. When adding a location would exceed it, adding fails with a
+  clear error, rather than the fetch slowing down for everyone.
 
 ## §2 Sky → `SkyContext`
 
-Pure computation from `now` and the location. No network.
+Pure computation from `now` and the location. No network. Built on `astral` (ADR 0001): `astral.sun`
+for sun elevation, azimuth, rise and set, golden hour and blue hour; `astral.moon` for moonrise, moonset
+and phase.
 
 ### §2.1 Definitions (by solar elevation `h`)
 
@@ -102,8 +137,14 @@ Pure computation from `now` and the location. No network.
 | civil twilight         | −6° ≤ h < 0°              |
 | astronomical night     | h < −18°                  |
 
-Sunrise and sunset use the standard −0.833° (refraction plus the solar radius), corrected for
-`elevation_m`.
+These are astral's own fixed angles. Any other angle a detector needs, such as −18° for astronomical
+night, uses `astral.sun.time_at_elevation` or `dawn`/`dusk` with a custom depression. Sunrise and sunset
+are astral's, with the observer's `elevation_m` passed to `Observer`.
+
+- Astral raises `ValueError` when an event doesn't happen that day (polar day or night). `sky` catches
+  exactly that error around each event and sets the field to `None`.
+- Moon illumination isn't in astral. It is computed from the phase:
+  `illumination = (1 − cos(2π · phase / 29.53)) / 2`.
 
 ### §2.2 Content
 
@@ -191,23 +232,46 @@ def evaluate(snapshot: WeatherSnapshot, sky: SkyContext, cfg: DetectorConfig) ->
 - Soft factors: clear air; low wind (still water reflections); moon above the horizon.
 
 Later candidates (roadmap): `night_sky` (astronomical night, < 10 % cloud, moon down or illumination
-< 0.25), `storm_light`, `rainbow` (sun < 42°, rain toward the antisolar point, sun behind), `frost`,
-`snow`.
+< 0.25), `wet_streets` (street photography: reflections after rain, at dusk or night), `storm_light`,
+`rainbow` (sun < 42°, rain toward the antisolar point, sun behind), `frost`, `snow`.
+
+### §3.4 Photography profiles
+
+A **profile** describes one kind of photography (street, landscape, astrophotography, wildlife, and so
+on) by the detectors it cares about:
+
+```yaml
+# config/profiles.yaml
+landscape:
+  title: Landscape
+  detectors:
+    sunset_color: {weight: 1.0}
+    fog: {weight: 1.0, min_score: 0.5}
+    clear_distance: {weight: 0.8}
+```
+
+- A profile chooses detectors and may override a detector's `min_score` (and later its thresholds). It
+  never adds detection logic: a new condition means a new detector.
+- Profiles are data, not code. Each will be specified later (roadmap, Phase 6), including the camera
+  setup each one needs. Until then a single `general` profile follows every v1 detector.
+- Where several of a user's profiles at one location want the same opportunity, it is sent once,
+  naming the profiles.
 
 ## §4 Notify → `list[Alert]`
 
 ### §4.1 Decision
 
-An `Opportunity` becomes an `Alert` only if all of these hold:
-1. `score ≥ cfg.min_score` for its detector (default 0.6).
-2. It isn't a duplicate: the **dedupe key** is `(detector, local date of window.start, morning|evening|day|night)`.
-   An alert with this key has already been sent unless the new score is at least `upgrade_delta`
-   (default 0.2) higher. An upgrade sends again, marked "update".
-3. The detector's cooldown since its last alert has passed (default 6 h). Upgrades are exempt.
-4. The send time is outside quiet hours (default 23:00–05:00 local). Fog is the exception: it can be
-   flagged `wake_me: true` in config.
-5. The daily cap has not been reached (default 6 alerts a day across all detectors).
-6. `window.end > now`: never alert for something already over.
+Notify runs once per subscription (§8): one user and one location. An `Opportunity` becomes an
+`Alert` for that user only if all of these hold:
+1. One of the subscription's profiles includes the detector.
+2. `score ≥ min_score`. The profile's override applies, then the detector's default (0.6).
+3. It isn't a duplicate: the **dedupe key** is `(user, location, detector, local date of window.start,
+   morning|evening|day|night)`. An alert with this key has already been sent unless the new score is at
+   least `upgrade_delta` (default 0.2) higher. An upgrade sends again, marked "update".
+4. The detector's cooldown for this user and location has passed (default 6 h). Upgrades are exempt.
+5. Quiet hours allow it (§4.5).
+6. The user's daily cap has not been reached (default 6 alerts a day).
+7. `window.end > now`: never alert for something already over.
 
 ### §4.2 Lead time
 
@@ -217,28 +281,41 @@ An `Opportunity` becomes an `Alert` only if all of these hold:
 
 ### §4.3 Message
 
-- Subject: `[golden_blue] <Detector title> <score as stars> <local start time>`, e.g.
-  `[golden_blue] Fog ★★★★ 06:10`.
-- Body: the `reason`, the window in local time, the evidence table, sunrise and sunset, and the sources
-  with their age.
+- Subject: `[golden_blue] <Location> · <Detector title> <score as stars> <local start time>`, e.g.
+  `[golden_blue] Home · Fog ★★★★ 06:10`.
+- Body: the `reason`, the window in the location's local time, the profiles that asked for it, the
+  evidence table, sunrise and sunset, and the sources with their age.
 - Plain text first. HTML is optional.
 
 ### §4.4 Channels and state
 
 - A channel implements `send(alert) -> None` and raises on failure. Email (SMTP, credentials from `.env`)
   is the first channel. A `FakeNotifier` collects alerts in tests, and `--dry-run` prints them.
-- `data/state.db` (SQLite) stores every sent alert: dedupe key, detector, score, window, sent time,
-  channel.
+- `data/state.db` (SQLite) stores every sent alert: dedupe key, user, location, detector, score, window,
+  sent time, channel, and alerts held back by quiet hours.
 - An alert is recorded only after `send` succeeds. A failed send is logged as an ERROR and retried on
   the next tick. Delivery is at least once: a crash between send and record can cause one duplicate,
   and that is accepted.
+
+### §4.5 Quiet hours
+
+A feature each user turns on or off.
+- `quiet_hours.enabled` is off by default. When it's off, alerts are sent at any hour.
+- When it's on, no alert is sent between `start` and `end` (default 23:00–07:00) in the **location's**
+  local time. An alert held back is not dropped: it is sent at `end` if its window hasn't finished by then.
+- `quiet_hours.except_detectors` lists the detectors that may still get through, for example `[fog]` for
+  someone who wants to be woken for fog.
 
 ## §5 Stage boundaries
 
 - The models that cross a stage boundary (`WeatherSnapshot`, `SkyContext`, `Opportunity`, `Alert` and
   what they contain) live in `contracts/`, as pydantic models with real field types.
 - A stage imports only `common/` and `contracts/`, never another stage.
-- Only `ingest` touches the network for weather, and only `notify` sends messages or writes `state.db`.
+- Only `ingest` touches the network for weather. Only `notify` sends messages and writes alert records.
+  Only `accounts` reads and writes users, locations and subscriptions.
+- The engine (`ingest`, `sky`, `detect`) imports nothing from `accounts`, `notify` or `service`. Given a
+  `Location`, a `now` and a cache directory, it runs anywhere Python runs. That is what lets a future
+  app run the calculation locally (ADR 0003).
 
 ## §6 Testing and replay
 
@@ -251,10 +328,33 @@ An `Opportunity` becomes an `Alert` only if all of these hold:
 
 ## §7 Configuration
 
-- `config/location.yaml`: the location, as in §0.
-- `config/detectors.yaml`: for each detector, `enabled`, `min_score`, `cooldown_h`, `lead_time_h`,
-  `wake_me`, the gate thresholds and the soft factors (`poor`, `ideal`, `weight`).
-- `config/notify.yaml`: quiet hours, daily cap, `upgrade_delta`, channels.
-- `.env`: secrets only (SMTP host, user and password, the recipient, API keys).
+- `config/detectors.yaml`: the defaults for each detector: `enabled`, `min_score`, `cooldown_h`,
+  `lead_time_h`, the gate thresholds and the soft factors (`poor`, `ideal`, `weight`).
+- `config/profiles.yaml`: the photography profiles (§3.4).
+- `config/notify.yaml`: service-wide defaults: daily cap, `upgrade_delta`, the default quiet-hours
+  range, the SMTP sender.
+- `.env`: secrets only (SMTP host, user and password, API keys). Recipients are users' data (§8), not
+  config.
+- Users, locations and subscriptions are data in `state.db`, managed through the CLI, never YAML.
 - All config is validated into pydantic `Settings` at startup. Invalid config stops the service with a
   clear error. It never falls back to defaults silently.
+
+## §8 Users, locations and subscriptions
+
+Owned by `accounts/` and stored in `data/state.db`. The engine sees only `Location`.
+
+| model          | fields |
+|----------------|--------|
+| `Location`     | `id`, `name`, `lat`, `lon`, `elevation_m`, `timezone` (IANA) and the derived `weather_key` (§1.5) |
+| `User`         | `id`, `name`, `channels` (for v1 one `email`), `quiet_hours` (§4.5), `daily_cap`, `active` |
+| `Subscription` | `user_id`, `location_id`, `profiles` (names from `profiles.yaml`), `active` |
+
+- A user can track many locations, and a location can be tracked by many users. The service tracks a
+  location while at least one active subscription points to it.
+- `lat` must be within [−90, 90], `lon` within [−180, 180], and `timezone` a valid IANA name. Anything
+  else is rejected when it's added, never at tick time.
+- Removing a location or a user deactivates it: alert history stays, for dedupe and for the report.
+- CLI (v1): `golden-blue user add|list|edit|disable`, `golden-blue location add|list|remove`,
+  `golden-blue subscribe <user> <location> --profiles landscape,astro`.
+- Only the operator of this machine manages users in v1. Self-service sign-up, and the app that would
+  provide it, is later work (roadmap, Phase 7).

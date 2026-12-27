@@ -1,8 +1,9 @@
 # golden_blue
 
-Prediction-based photography preparation: it watches the weather for one location and sends an alert
-when conditions look right for a particular kind of photography, such as a colourful sunset, fog, blue
-hour or very clear air with long views.
+Prediction-based photography preparation: it watches the weather at every location its users track,
+and alerts each user when conditions look right for the kinds of photography they follow, such as a
+colourful sunset, fog, blue hour, clear dark skies or wet streets at dusk. Everything is calculated
+locally: today on a Raspberry Pi, and later possibly inside a desktop or phone app.
 
 **Status: design only.** The documents are written; no code yet. See `docs/ROADMAP.md` for what comes
 next.
@@ -18,14 +19,22 @@ next.
 
 ## How it works
 
-Every minute a tick runs four stages: **ingest** the weather (cached, fetched only as often as each
-source updates), compute the **sky** (sun and moon, golden and blue hours), run the **detectors**, and
-**notify** by email when a detector scores high enough and the alert hasn't been sent already. The
-details are in `docs/SPEC.md`.
+A long-running loop ticks every minute. For each tracked location it **ingests** the weather (cached,
+fetched only as often as each source updates, and shared between nearby locations), computes the
+**sky** with astral (sun and moon, golden and blue hours) and runs the **detectors**. Then, for each
+user tracking that location, **notify** keeps what their photography profiles care about and emails it
+if it scores high enough, hasn't been sent already, and isn't held back by quiet hours. Quiet hours are
+optional per user. The details are in `docs/SPEC.md`.
+
+- **Detector**: one weather condition worth shooting (fog, sunset colour, …).
+- **Profile**: one kind of photography (street, landscape, astrophotography, …), as a selection of
+  detectors. Profiles will be specified later; for now a single `general` profile follows every
+  detector.
+- **User, location, subscription**: who gets alerts, for which places, for which profiles.
 
 ## Detectors
 
-Planned for v1 (spec §3.3). None is implemented yet.
+Planned for v1 (spec §3.3). None is implemented yet. More will come with the profiles (roadmap, Phase 6).
 
 - `sunset_color` / `sunrise_color`: mid and high clouds to catch the colour, a clear horizon toward the
   sun.

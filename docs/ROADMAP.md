@@ -7,13 +7,21 @@ What gets built, in what order, and why. The stage contracts are in `docs/SPEC.m
 ## Principle: record first, tune later
 
 Detectors can only be tuned and tested against **real recorded situations** (spec §6). So the first
-thing that runs is a recorder that fetches and caches weather data. It should be collecting cases for
-weeks while the rest is built. Every phase after that can then replay real days, including the foggy
-morning or great sunset you saw out of the window, instead of waiting for one to come around again.
+thing that runs is a recorder that fetches and caches weather data for every tracked location. It
+should be collecting cases for weeks while the rest is built. Every phase after that can then replay
+real days, including the foggy morning or great sunset you saw out of the window, instead of waiting for
+one to come around again.
+
+## Decisions so far
+
+- [ADR 0001](adr/0001-sky-library-astral.md): astral for sun and moon.
+- [ADR 0002](adr/0002-scheduling-long-running-loop.md): a long-running loop that ticks every minute.
+- [ADR 0003](adr/0003-multi-user-local-engine.md): many users and locations, and an engine with no users
+  in it, so the calculation can later run locally inside an app.
+- Quiet hours are a per-user feature, off by default (spec §4.5).
 
 ## Phase 0: Skeleton
 
-- [ ] Decide the location (open question Q1) and write `config/location.yaml`.
 - [ ] Create the symlinks before anything is installed: `.venv`, `data/` and `logs/` point to
       `/media/dahrs/My_passport/golden_blue-{venv,data,logs}`.
 - [ ] `pyproject.toml` (Python 3.13, the `golden_blue` package under `src/`, a `golden-blue` console
@@ -21,45 +29,55 @@ morning or great sunset you saw out of the window, instead of waiting for one to
 - [ ] `.pre-commit-config.yaml` and `.github/workflows/lint-and-test.yml`.
 - [ ] `common/`: `Settings` (pydantic-settings, reading `config/*.yaml` and `.env`), logging, the HTTP
       client.
-- [ ] `.env.example`.
-- [ ] `cli/`: `golden-blue tick --dry-run` that does nothing yet but runs, logs and exits cleanly.
+- [ ] `contracts/`: `Location`, `TimeWindow`.
+- [ ] `config/profiles.yaml` with only the `general` profile; `config/detectors.yaml`; `config/notify.yaml`;
+      `.env.example`.
+- [ ] `cli/`: `golden-blue tick --dry-run --lat … --lon …` that does nothing yet but runs, logs and
+      exits cleanly.
 
 Planned dependencies (estimated total under 60 MB): `pydantic`, `pydantic-settings`, `pyyaml`,
-`httpx`, `astral` (or our own solar maths, see Q4), `typer`. Dev: `pytest`, `ruff`, `mypy`,
-`pre-commit`, `types-PyYAML`.
+`httpx`, `astral`, `typer`. Dev: `pytest`, `ruff`, `mypy`, `pre-commit`, `types-PyYAML`.
 
 ## Phase 1: Ingest and the recorder (spec §1)
 
-- [ ] **Spike `spikes/01_sources/`**: compare candidate sources for the chosen location. Measure the
-      fields each provides, how fresh it is, its rate limits and whether it can be queried for the
-      horizon points. Result: an ADR, `0001-weather-sources.md`.
-- [ ] The `contracts/` models: `WeatherPoint`, `WeatherSnapshot`.
-- [ ] The first source module, with its raw cache (gzipped JSON) and a parser.
+- [ ] **Spike `spikes/01_sources/`**: compare candidate sources at 2–3 test locations. Measure the
+      fields each provides, how fresh it is, its rate limits (and how batched multi-location requests
+      count against them), and whether it can be queried for the horizon points. Result: ADR
+      `0004-weather-sources.md`.
+- [ ] `contracts/`: `WeatherPoint`, `WeatherSnapshot`.
+- [ ] The first source module: raw cache per weather key (gzipped JSON) and a parser.
 - [ ] The second source module, with per-field merging into `current`.
-- [ ] `golden-blue record`, run by a systemd user timer: it fetches and caches only. **Start it as soon
-      as the first source works.**
-- [ ] `golden-blue replay <timestamp>`, which rebuilds a snapshot from the cache.
+- [ ] A minimal `accounts` with locations only: `golden-blue location add|list|remove` in `state.db`.
+      The recorder needs to know what to record.
+- [ ] `golden-blue record`: the loop, fetching and caching only, for every tracked location. **Start it
+      as soon as the first source works**, with the locations you shoot most.
+- [ ] `golden-blue replay <location> <timestamp>`, which rebuilds a snapshot from the cache.
 
 Candidate sources (all free; to be confirmed by the spike):
 
 | source | kind | why | caveat |
 |---|---|---|---|
-| Open-Meteo forecast API | forecast | no key; 15-minute data; low, mid and high cloud layers; visibility; any coordinates, so the horizon points work | model output, not observation; visibility forecasts are weak |
+| Open-Meteo forecast API | forecast | no key; 15-minute data; low, mid and high cloud layers; visibility; any coordinates, so the horizon points work; several coordinates per request | model output, not observation; visibility forecasts are weak; free tier is for non-commercial use only, which matters if this becomes a public app |
 | Open-Meteo air-quality API | forecast | aerosol optical depth, PM2.5 | coarse resolution |
 | METAR from the nearest airport (aviationweather.gov) | observation | real visibility, fog codes, cloud base | 30–60 min updates; the airport may be some distance away |
-| National weather service for the country | both | denser stations, often better local models | API differs per country; may need a key |
+| National weather service per country | both | denser stations, often better local models | API differs per country; may need a key |
 
-Rate budget: Open-Meteo every 15 min, with the location and 6 horizon points sent in one batched
-request, is about 100 requests a day, far under the free limit. METAR every 30 min is 48 a day.
+Rate budget per weather key: Open-Meteo every 15 min for the point and 6 horizon points is about 100
+requests a day; METAR every 30 min is 48 a day. The spike finds how many weather keys the free tiers
+allow, and that number becomes the cap on locations (spec §1.5).
 
-Disk budget: about 3–5 MB a day uncompressed, under 1 GB a year gzipped. It lives on My_passport.
+Disk budget: about 3–5 MB per weather key a day uncompressed, under 1 GB per key a year gzipped. It
+lives on My_passport.
 
 ## Phase 2: Sky (spec §2)
 
-- [ ] `SkyContext`: sun elevation and azimuth, sunrise and sunset, golden-hour and blue-hour windows,
-      and the moon.
-- [ ] Check against a published table (for example timeanddate.com) for the location, on 4 dates across
-      the year. Error must be under 1 minute.
+- [ ] `SkyContext` built on astral: sun elevation and azimuth, sunrise and sunset, golden-hour and
+      blue-hour windows, the −18° night limit, and the moon.
+- [ ] Confirm that astral 3.2 provides moon elevation and azimuth (ADR 0001, Consequences). If it
+      doesn't, add a small formula.
+- [ ] Check against a published table (for example timeanddate.com) for two locations far apart in
+      latitude, on 4 dates across the year. Error must be under 1 minute. Include a polar case to test
+      the `None` path.
 - [ ] `common/geo.py` `horizon_points`, so ingest can query toward the sunrise and sunset azimuths.
 
 ## Phase 3: Detectors, one at a time (spec §3)
@@ -73,46 +91,66 @@ recorded negative test, and a line in the README.
 3. [ ] `clear_distance`.
 4. [ ] `blue_hour`.
 
-## Phase 4: Notify by email (spec §4)
+## Phase 4: Accounts and email (spec §4, §8)
 
-- [ ] `Alert` model, `state.db` (SQLite), dedupe, cooldown, quiet hours, daily cap.
+- [ ] `accounts/`: the `User` and `Subscription` models, with validation at entry; `golden-blue user …`
+      and `golden-blue subscribe …`.
+- [ ] Notify: profile filtering, dedupe, cooldown, the daily cap, quiet hours (off by default, the
+      range, exceptions, holding alerts until the quiet hours end).
 - [ ] SMTP email channel and `FakeNotifier`. The message format is in spec §4.3.
-- [ ] Send a real test email to yourself only, then switch the recipient in `.env`.
+- [ ] Test with your own user only, then add others.
 
-## Phase 5: Run as a service
+## Phase 5: Run as a service (ADR 0002)
 
-- [ ] `golden-blue tick` on a systemd user timer every minute (Q5). Record and tick can share one
-      timer once tick also records.
+- [ ] `golden-blue run`: the minute loop over every tracked location, with no overlapping ticks,
+      missed minutes skipped, a time budget, a clean stop on SIGTERM (spec §0.2). `record` becomes part
+      of it.
+- [ ] `golden-blue.service` (systemd user unit, `Restart=on-failure`).
 - [ ] Log rotation is checked; a stale-source WARNING appears if a source fails for longer than its
       `max_age`.
 - [ ] A short "Running on the Pi" section in the README: install, enable, logs, how to stop it.
 
-## Phase 6: Tuning and feedback
+## Phase 6: Photography profiles and tuning
 
+- [ ] Specify the profiles, each with the detectors it follows and the camera setup it needs. To be
+      written with you, kind by kind. A first list to choose from:
+      - **landscape and nature**: `sunset_color`, `fog`, `clear_distance`, `frost`, `snow`, `rainbow`
+      - **street**: `wet_streets`, `fog` (in town), `blue_hour`, golden hour with low sun between
+        buildings
+      - **astrophotography**: `night_sky` (darkness, cloud, moon, transparency, seeing), with Milky Way
+        season and core position as later refinements
+      - **cityscape**: `blue_hour`, `clear_distance`, `fog` seen from above
+      - **wildlife and birds**: soft light and low wind; to be discussed
+- [ ] Add the detectors those profiles need that v1 lacks (`night_sky`, `wet_streets`, `frost` and
+      others), each with recorded tests.
 - [ ] An easy way to mark an alert as good or bad (a reply keyword, or `golden-blue feedback <id> good`),
       stored in `state.db`.
 - [ ] `golden-blue report`: per detector, alerts sent, the share rated good, and the opportunities
       that were missed (marked by you).
-- [ ] Adjust thresholds in `config/detectors.yaml` against replayed history. The aim is precision
-      first: a few alerts you trust, not many you ignore.
+- [ ] Adjust thresholds against replayed history. The aim is precision first: a few alerts you trust,
+      not many you ignore.
 
-## Phase 7: Later
+## Phase 7: App and later
 
-- More detectors: `night_sky`, `rainbow`, `storm_light`, `frost`, `snow`.
-- More channels: phone push (ntfy or Telegram) for observed, short-notice alerts such as fog right now.
-- Several locations, or "within 30 minutes' drive".
-- A small status page: today's windows, current scores, the last alerts.
+- [ ] Decide how an app runs the engine (Q7). Then build a desktop app, a phone app, or both, where the
+      users, locations and email come from the person using the app and the calculation runs on their
+      device.
+- [ ] Self-service: users add their own locations and choose their profiles and quiet hours.
+- [ ] More channels: phone push (ntfy, Telegram, or the app's own notifications) for short-notice
+      observed alerts such as fog right now.
+- [ ] Moving locations ("near me now", "within 30 minutes' drive").
+- [ ] A status page: today's windows, current scores, the last alerts, per location.
 
 ## Open questions
 
-- **Q1 Location:** where, and is one fixed point enough for v1? This affects which national source is
-  worth using.
-- **Q2 Email:** which SMTP account sends, and who receives? contxt already sends mail from this Pi, so
-  its approach can be copied, though not imported.
-- **Q3 Priorities:** which kinds of photography matter most to you? That decides the order in Phase 3.
-- **Q4 Sky maths:** `astral` or our own solar position maths? Check that `astral` handles elevation
-  correction and arbitrary depression angles before choosing it.
-- **Q5 Scheduling:** a systemd timer that starts a fresh process every minute (simpler, and a crash
-  can't stick) or a long-running loop (no startup cost)? Leaning towards the timer: `uv run` start-up
-  is about 1 s on the Pi, and a timer isolates each tick.
-- **Q6 Night alerts:** should fog override quiet hours by default?
+- **Q1 First locations:** which 2–3 places should the recorder start on, for the source spike and to
+  begin collecting cases?
+- **Q2 Email:** which SMTP account sends? contxt already sends mail from this Pi, so its approach can be
+  copied, though not imported.
+- **Q3 Profiles:** the setup and detectors for each kind of photography. Deferred to Phase 6, as you
+  asked.
+- **Q7 App engine:** for a phone app, embed the Python engine (BeeWare's Briefcase targets Android and iOS;
+  Chaquopy is Android only), or port it to Kotlin or Swift? A desktop app can run the Python package as it is.
+  The rule that keeps both open: the engine stays pure and its contracts serialise to JSON (ADR 0003).
+- **Q8 Data licences:** if this becomes a public app, the free tiers of some sources (Open-Meteo among
+  them) are for non-commercial use only. Check before publishing.

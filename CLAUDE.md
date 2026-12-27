@@ -1,8 +1,14 @@
 # golden_blue
 
-Reads the weather for a location every few minutes and alerts (email first) when conditions look right
-for a specific kind of photography: a colourful sunset or sunrise, fog, blue hour, very clear and dry
-air with long visibility, and so on. Each kind of photography is a **detector** with its own rules.
+Watches the weather at every location its users have asked it to track, and alerts each user (email
+first) when conditions look right for the kinds of photography they follow, from street photography to
+nature photography to astrophotography. Each weather condition worth shooting is a **detector**, such as
+a colourful sunset, fog, blue hour or clear dark skies. A **photography profile** groups the detectors
+that matter to one kind of photography. Profiles will be specified later.
+
+The calculation is meant to run locally: today as a service on this Pi, later possibly inside a desktop
+or phone app, where the users, locations and email would come from whoever uses the app. So the engine
+(ingest, sky and detect) knows nothing about users and nothing about where it is running.
 
 This file says *how* to work here. Two more documents go with it, and each has one job:
 - `docs/SPEC.md`: *what* each stage must do (its inputs, outputs and invariants), cited as "spec §n".
@@ -15,7 +21,8 @@ Decisions that took real investigation are recorded in `docs/adr/` (format in it
 
 ## Pipeline
 
-Four stages, run in this order on every tick. A stage reads only the previous stage's output model.
+Every minute, a tick runs four stages for each tracked location. A stage reads only the previous
+stage's output model.
 
 1. **ingest**: fetch current observations and short-range forecasts (cloud cover by layer, humidity,
    dew point, visibility, wind, precipitation, pressure) → `WeatherSnapshot`.
@@ -24,8 +31,10 @@ Four stages, run in this order on every tick. A stage reads only the previous st
 3. **detect**: each detector scores the snapshot and sky context → `Opportunity | None`, holding a
    score from 0 to 1, the time window and a one-line reason ("fog likely: T-Td 0.4 °C, wind 1 m/s,
    clear sky after rain").
-4. **notify**: decide whether an opportunity is worth sending (above its threshold, not already sent,
-   outside the cooldown and quiet hours), then send it and record that it was sent.
+4. **notify**: the only stage that knows about users. For each user tracking that location, it keeps
+   the opportunities their profiles care about, decides which are worth sending (above the threshold,
+   not already sent, outside the cooldown, and outside the user's quiet hours if they have turned them
+   on), sends them, and records what was sent.
 
 Rules that are easy to break:
 - **Domain code never reads the clock.** Pass `now: datetime` in. That is what makes detectors
@@ -37,9 +46,13 @@ Rules that are easy to break:
   but each source is fetched only when its data can have changed (METAR about every 30–60 min,
   Open-Meteo every 15 min). Respect each API's rate limits and cache every response under
   `data/raw/`. Never cache a failed fetch as an empty result.
-- **No spam.** Each detector has a cooldown, and the same window is never sent twice. Remember sent
-  alerts in `data/state.db` so a restart doesn't send them again.
-- Thresholds live in `config/detectors.yaml`, not in code, so tuning one needs no code change.
+- **Weather is fetched once per place, not once per user.** Users at the same spot share one cached
+  fetch (spec §1.5).
+- **The engine has no users in it.** `ingest`, `sky` and `detect` never import `accounts/` or `notify/`,
+  and never touch the service's database. That keeps them usable inside an app later.
+- **No spam.** Each detector has a cooldown per user, and the same window is never sent to a user twice.
+  Sent alerts are remembered in `data/state.db`, so a restart doesn't send them again.
+- Default thresholds live in `config/detectors.yaml`, not in code, so tuning one needs no code change.
 
 ## Running the checks
 
@@ -68,7 +81,8 @@ A change that fails any of them doesn't merge.
 
 ## Running it
 
-It will run as a systemd user service (`golden-blue.service`) from this folder. Like contxt, it runs
+`golden-blue run` is a long-running loop: one tick at the start of every minute (spec §0.2). It will
+run as a systemd user service (`golden-blue.service`) from this folder. Like contxt, it runs
 whatever code is on disk, so don't leave half-finished changes here while it's enabled. After a change,
 restart it and check `logs/golden_blue.log`.
 
@@ -96,7 +110,7 @@ run is the default everywhere except the service.
   Never write `except Exception: pass`.
 - Every module uses `log = logging.getLogger(__name__)`. Only the boundary configures logging, which
   writes to `logs/golden_blue.log` (rotating).
-- INFO is for milestones only: one line per tick (`tick sources=2 opportunities=1 sent=0`). Per-field
+- INFO is for milestones only: one line per tick (`tick locations=3 fetched=1 opportunities=2 sent=1`). Per-field
   and per-detector detail goes at DEBUG. WARNING means a source failed or data is stale. ERROR means
   the tick failed.
 
@@ -126,17 +140,20 @@ src/golden_blue/
   common/      config (Settings), logging, http client, units
   contracts/   the stage output models: WeatherSnapshot, SkyContext, Opportunity, Alert
   ingest/      one module per data source
-  sky/         sun and moon positions, golden-hour and blue-hour windows
+  sky/         sun and moon positions, golden-hour and blue-hour windows (wraps astral)
   detect/      one module per detector, plus registry.py
-  notify/      email (SMTP) first, other channels later; dedupe and cooldown state
-  cli/         tick, run (the loop), backfill, replay
-config/        detectors.yaml, location.yaml
+  accounts/    users, locations, subscriptions, preferences; stored in state.db
+  notify/      email (SMTP) first, other channels later; dedupe, cooldown, quiet hours
+  service/     the minute loop: runs a tick for every tracked location
+  cli/         run, tick, user / location / subscribe commands, replay
+config/        detectors.yaml (default thresholds), profiles.yaml (photography profiles)
 tests/unit/, tests/acceptance/
 data/          raw/ (cached responses), fixtures/, state.db (symlinked)
 spikes/        experiments, never imported by src/
 ```
 
-- A stage imports only `common/` and `contracts/`, never another stage's package.
+- A stage imports only `common/` and `contracts/`, never another stage's package. `ingest`, `sky` and
+  `detect` never import `accounts/`, `notify/` or `service/`.
 - A new detector means: a module in `detect/`, an entry in `registry.py` and in
   `config/detectors.yaml`, positive and negative tests, and a line in the README's list of detectors.
 - Changing the structure, the tooling or the setup steps means updating `README.md` in the same change.
