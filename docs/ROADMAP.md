@@ -62,9 +62,9 @@ Sources (ADR 0004): all six free ones, used together.
 | Open-Meteo forecast | backbone: cloud layers, pressure levels, visibility, dew point, 15-min data | ready |
 | Open-Meteo air quality | aerosols and haze | ready |
 | METAR | observed fog, visibility, cloud base | ready |
-| MET Norway | fog fraction, a second model | needs a User-Agent contact and the terms accepted (Q9) |
-| 7Timer ASTRO | seeing and transparency, for the astrophotography profile | ready |
-| Sunsethue | a sunrise and sunset quality score, the benchmark for `sunset_color` | needs an API key (Q10) |
+| MET Norway | fog fraction, a second model | ready: terms accepted, contact in `.env`, rules in `docs/sources/met_norway.md` |
+| 7Timer ASTRO | seeing and transparency, for the astrophotography profile | ready: author informed |
+| Sunsethue | a sunrise and sunset quality score, the benchmark for `sunset_color` | ready: key in `.env` |
 
 Rate budget per weather key, estimated in ADR 0004: about 430 Open-Meteo call-equivalents a day (free
 tier, under 10 000) and about 40 Sunsethue credits (free tier, 1 000). That makes roughly 20 weather keys,
@@ -147,8 +147,8 @@ recorded negative test, and a line in the README.
 
 ## Open questions
 
-- **Q1 First locations:** which 2–3 places should the recorder start on, for the source spike and to
-  begin collecting cases?
+- **Q1 First locations:** settled for testing: Montreal (Canada), Berlengas (Portugal), Kumano Hongu
+  Taisha (Japan). Any country and location must work.
 - **Q2 Email:** which SMTP account sends? contxt already sends mail from this Pi, so its approach can be
   copied, though not imported.
 - **Q3 Profiles:** the setup and detectors for each kind of photography. Deferred to Phase 6, as you
@@ -158,7 +158,3 @@ recorded negative test, and a line in the README.
   The rule that keeps both open: the engine stays pure and its contracts serialise to JSON (ADR 0003).
 - **Q8 Data licences:** every free tier chosen (Open-Meteo, 7Timer, Sunsethue) is non-commercial. A
   public or paid app needs commercial plans or other sources. Check before publishing.
-- **Q9 MET Norway contact:** its terms require a User-Agent that identifies the client with a contact,
-  such as an email address or a website. Which contact should be used? A dedicated address keeps your
-  personal one out of their logs. Someone must also read and accept their terms.
-- **Q10 Sunsethue key:** sign up at sunsethue.com for a free personal key and put it in `.env`.

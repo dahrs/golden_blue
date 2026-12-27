@@ -65,7 +65,12 @@ It also keeps every source's own reading, so detectors can use agreement or disa
   7Timer and Sunsethue, as applicable.
 - **Every free tier here is non-commercial.** A public or paid app would need commercial plans
   (Open-Meteo, Sunsethue pay-as-you-go) or other sources (roadmap, Q8).
-- MET Norway and Sunsethue need operator action before they can be enabled. Until then they stay off,
-  in config, without blocking the others.
+- MET Norway: the operator read and accepted its terms on 2026-12-27 (there is no button; using it
+  after reading is the acceptance) and chose the User-Agent contact, which is kept in `.env`. The rules
+  every client must follow are in [`docs/sources/met_norway.md`](../sources/met_norway.md).
+- 7Timer: the operator told the author of our usage on 2026-12-27, through the project's issue tracker, as
+  its docs ask.
+- Sunsethue: the operator got a free personal API key on 2026-12-27. It is kept in `.env`.
+- A source whose key or contact is missing stays off, in config, without blocking the others.
 - Contact details for User-Agent headers come from `.env`, never from code, and only after the operator
   has chosen them (CLAUDE.md, global privacy rule). The default User-Agent stays generic.

@@ -17,6 +17,7 @@ next.
 | [`docs/SPEC.md`](docs/SPEC.md) | what each stage must do: the tick, ingest, sky, detect, notify |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | the build order, candidate data sources, open questions |
 | [`docs/adr/`](docs/adr/README.md) | records of decisions that took investigation |
+| [`docs/sources/`](docs/sources/) | each weather source's terms, which the code must follow |
 
 ## How it works
 

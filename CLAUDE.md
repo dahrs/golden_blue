@@ -53,6 +53,10 @@ Rules that are easy to break:
 - **No spam.** Each detector has a cooldown per user, and the same window is never sent to a user twice.
   Sent alerts are remembered in `data/state.db`, so a restart doesn't send them again.
 - Default thresholds live in `config/detectors.yaml`, not in code, so tuning one needs no code change.
+- **Every source's terms are binding.** `docs/sources/<source>.md` lists them. The function that sends
+  a source's requests has a docstring that points to that file and repeats its rules. For MET Norway this
+  is mandatory: its terms make whoever writes the code, AI included, responsible for compliance
+  (`docs/sources/met_norway.md`).
 
 ## Running the checks
 
