@@ -51,7 +51,7 @@ nothing about users. Only notify sees users.
 ### §1.1 Sources
 
 Each source is one module in `ingest/`, exposing `fetch(now, location, cache) -> SourceReading`.
-Source choice is a roadmap decision. A source must declare:
+The sources are chosen in ADR 0004. A source must declare:
 
 | attribute          | meaning                                                       |
 |--------------------|---------------------------------------------------------------|
@@ -59,6 +59,8 @@ Source choice is a roadmap decision. A source must declare:
 | `update_interval`  | how often its data can change; the minimum refetch interval   |
 | `max_age`          | after this, a cached reading is stale and unusable            |
 | `kind`             | `observation`, `forecast`, or both                            |
+| `attribution`      | the credit line the alert email must carry, or none           |
+| `enabled`          | from config; a source needing a key or contact stays off until it has one |
 
 ### §1.2 Fields
 
@@ -284,7 +286,8 @@ Notify runs once per subscription (§8): one user and one location. An `Opportun
 - Subject: `[golden_blue] <Location> · <Detector title> <score as stars> <local start time>`, e.g.
   `[golden_blue] Home · Fog ★★★★ 06:10`.
 - Body: the `reason`, the window in the location's local time, the profiles that asked for it, the
-  evidence table, sunrise and sunset, and the sources with their age.
+  evidence table, sunrise and sunset, the sources with their age, and a last line with the
+  `attribution` of every source used (ADR 0004).
 - Plain text first. HTML is optional.
 
 ### §4.4 Channels and state

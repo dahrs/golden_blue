@@ -41,31 +41,34 @@ on My_passport.
 
 ## Phase 1: Ingest and the recorder (spec §1)
 
-- [ ] **Spike `spikes/01_sources/`**: compare candidate sources at 2–3 test locations. Measure the
-      fields each provides, how fresh it is, its rate limits (and how batched multi-location requests
-      count against them), and whether it can be queried for the horizon points. Result: ADR
-      `0004-weather-sources.md`.
+- [x] Choose the sources: [ADR 0004](adr/0004-weather-sources.md), all six free ones.
+- [ ] **Spike `spikes/01_sources/`**: at 2–3 test locations, measure what each source actually returns,
+      how fresh it is, how Open-Meteo counts multi-variable and multi-location requests, and which
+      Open-Meteo model is best per region. Update ADR 0004 with the numbers.
 - [ ] `contracts/`: `WeatherPoint`, `WeatherSnapshot`.
-- [ ] The first source module: raw cache per weather key (gzipped JSON) and a parser.
-- [ ] The second source module, with per-field merging into `current`.
+- [ ] Source modules, in this order, each with its raw cache per weather key (gzipped JSON), a parser
+      and a recorded fixture: `open_meteo`, `open_meteo_air`, `metar`, `seven_timer`, `met_norway`,
+      `sunsethue`. Per-field merging into `current` arrives with the second one.
 - [ ] A minimal `accounts` with locations only: `golden-blue location add|list|remove` in `state.db`.
       The recorder needs to know what to record.
 - [ ] `golden-blue record`: the loop, fetching and caching only, for every tracked location. **Start it
       as soon as the first source works**, with the locations you shoot most.
 - [ ] `golden-blue replay <location> <timestamp>`, which rebuilds a snapshot from the cache.
 
-Candidate sources (all free; to be confirmed by the spike):
+Sources (ADR 0004): all six free ones, used together.
 
-| source | kind | why | caveat |
-|---|---|---|---|
-| Open-Meteo forecast API | forecast | no key; 15-minute data; low, mid and high cloud layers; visibility; any coordinates, so the horizon points work; several coordinates per request | model output, not observation; visibility forecasts are weak; free tier is for non-commercial use only, which matters if this becomes a public app |
-| Open-Meteo air-quality API | forecast | aerosol optical depth, PM2.5 | coarse resolution |
-| METAR from the nearest airport (aviationweather.gov) | observation | real visibility, fog codes, cloud base | 30–60 min updates; the airport may be some distance away |
-| National weather service per country | both | denser stations, often better local models | API differs per country; may need a key |
+| source | role | status |
+|---|---|---|
+| Open-Meteo forecast | backbone: cloud layers, pressure levels, visibility, dew point, 15-min data | ready |
+| Open-Meteo air quality | aerosols and haze | ready |
+| METAR | observed fog, visibility, cloud base | ready |
+| MET Norway | fog fraction, a second model | needs a User-Agent contact and the terms accepted (Q9) |
+| 7Timer ASTRO | seeing and transparency, for the astrophotography profile | ready |
+| Sunsethue | a sunrise and sunset quality score, the benchmark for `sunset_color` | needs an API key (Q10) |
 
-Rate budget per weather key: Open-Meteo every 15 min for the point and 6 horizon points is about 100
-requests a day; METAR every 30 min is 48 a day. The spike finds how many weather keys the free tiers
-allow, and that number becomes the cap on locations (spec §1.5).
+Rate budget per weather key, estimated in ADR 0004: about 430 Open-Meteo call-equivalents a day (free
+tier, under 10 000) and about 40 Sunsethue credits (free tier, 1 000). That makes roughly 20 weather keys,
+to be measured.
 
 Disk budget: about 3–5 MB per weather key a day uncompressed, under 1 GB per key a year gzipped. It
 lives on My_passport.
@@ -153,5 +156,9 @@ recorded negative test, and a line in the README.
 - **Q7 App engine:** for a phone app, embed the Python engine (BeeWare's Briefcase targets Android and iOS;
   Chaquopy is Android only), or port it to Kotlin or Swift? A desktop app can run the Python package as it is.
   The rule that keeps both open: the engine stays pure and its contracts serialise to JSON (ADR 0003).
-- **Q8 Data licences:** if this becomes a public app, the free tiers of some sources (Open-Meteo among
-  them) are for non-commercial use only. Check before publishing.
+- **Q8 Data licences:** every free tier chosen (Open-Meteo, 7Timer, Sunsethue) is non-commercial. A
+  public or paid app needs commercial plans or other sources. Check before publishing.
+- **Q9 MET Norway contact:** its terms require a User-Agent that identifies the client with a contact,
+  such as an email address or a website. Which contact should be used? A dedicated address keeps your
+  personal one out of their logs. Someone must also read and accept their terms.
+- **Q10 Sunsethue key:** sign up at sunsethue.com for a free personal key and put it in `.env`.

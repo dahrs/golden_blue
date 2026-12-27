@@ -31,5 +31,4 @@ What this commits us to; what would make us revisit it.
 - [0001](0001-sky-library-astral.md) Use astral for sun and moon calculations
 - [0002](0002-scheduling-long-running-loop.md) Run ticks from a long-running loop
 - [0003](0003-multi-user-local-engine.md) Many users and locations, with an engine that runs locally
-
-Planned: `0004-weather-sources.md` (roadmap, Phase 1).
+- [0004](0004-weather-sources.md) Use every free weather source that adds detail
