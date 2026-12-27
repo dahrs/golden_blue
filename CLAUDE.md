@@ -74,8 +74,10 @@ A change that fails any of them doesn't merge.
   `uv.lock`, which is committed. Use `uv add` / `uv remove`, never a bare `pip install`.
 - Before adding a dependency, check that it has an aarch64 wheel and how big it is, then ask.
   This project has no need for ML frameworks. Prefer small libraries (`httpx`, `pydantic`, `astral`).
-- `.venv`, `data/` and `logs/` are symlinks to `/media/dahrs/My_passport/golden_blue-{venv,data,logs}`.
-  Set them up before first use. Any new path that takes real space gets the same treatment.
+- `.venv`, `data/`, `logs/` and `.cache/` are symlinks to
+  `/media/dahrs/My_passport/golden_blue-{venv,data,logs,cache}`. The tool caches are pointed at
+  `.cache/` in `pyproject.toml`. Any new path that takes real space gets the same treatment. Since `data/`
+  is gitignored, anything tests need lives in `tests/fixtures/`.
 - Secrets (SMTP credentials, API keys) go in `.env`, which is never committed. `.env.example` lists
   every variable with a placeholder value.
 
@@ -128,7 +130,7 @@ run is the default everywhere except the service.
   `test_<function>_<scenario>`, e.g. `test_fog_detects_radiation_fog_after_clear_night`.
 - `tests/acceptance/`: whole ticks replayed against recorded snapshots, with the expected alerts.
 - Every detector has at least one positive case and one negative case, each built from a real recorded
-  situation (`data/fixtures/<source>/<date>_<what>.json`). Record a fixture once from the live API;
+  situation (`tests/fixtures/<source>/<date>_<what>.json`, committed, copied from `data/raw/`). Record a fixture once from the live API;
   never hand-write one.
 - No test makes a network call or sends an email. Tests use recorded fixtures, a fake notifier and an
   injected `now`.
@@ -148,7 +150,9 @@ src/golden_blue/
   cli/         run, tick, user / location / subscribe commands, replay
 config/        detectors.yaml (default thresholds), profiles.yaml (photography profiles)
 tests/unit/, tests/acceptance/
-data/          raw/ (cached responses), fixtures/, state.db (symlinked)
+tests/fixtures/ recorded real responses for tests (committed)
+data/          raw/ (cached responses), state.db (symlinked, gitignored)
+logs/, .cache/ log files; ruff, mypy and pytest caches (symlinked, gitignored)
 spikes/        experiments, never imported by src/
 ```
 

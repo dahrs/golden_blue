@@ -22,21 +22,22 @@ one to come around again.
 
 ## Phase 0: Skeleton
 
-- [ ] Create the symlinks before anything is installed: `.venv`, `data/` and `logs/` point to
-      `/media/dahrs/My_passport/golden_blue-{venv,data,logs}`.
-- [ ] `pyproject.toml` (Python 3.13, the `golden_blue` package under `src/`, a `golden-blue` console
+- [x] Create the symlinks before anything is installed: `.venv`, `data/`, `logs/` and `.cache/` point to
+      `/media/dahrs/My_passport/golden_blue-{venv,data,logs,cache}`.
+- [x] `pyproject.toml` (Python 3.13, the `golden_blue` package under `src/`, a `golden-blue` console
       script), `uv.lock`, ruff and mypy config as in `CLAUDE.md`.
-- [ ] `.pre-commit-config.yaml` and `.github/workflows/lint-and-test.yml`.
-- [ ] `common/`: `Settings` (pydantic-settings, reading `config/*.yaml` and `.env`), logging, the HTTP
+- [x] `.pre-commit-config.yaml` and `.github/workflows/lint-and-test.yml`.
+- [x] `common/`: `Settings` (pydantic-settings, reading `config/*.yaml` and `.env`), logging, the HTTP
       client.
-- [ ] `contracts/`: `Location`, `TimeWindow`.
-- [ ] `config/profiles.yaml` with only the `general` profile; `config/detectors.yaml`; `config/notify.yaml`;
+- [x] `contracts/`: `Location`, `TimeWindow`.
+- [x] `config/profiles.yaml` with only the `general` profile; `config/detectors.yaml`; `config/notify.yaml`;
       `.env.example`.
-- [ ] `cli/`: `golden-blue tick --dry-run --lat … --lon …` that does nothing yet but runs, logs and
+- [x] `cli/`: `golden-blue tick --dry-run --lat … --lon …` that does nothing yet but runs, logs and
       exits cleanly.
 
-Planned dependencies (estimated total under 60 MB): `pydantic`, `pydantic-settings`, `pyyaml`,
-`httpx`, `astral`, `typer`. Dev: `pytest`, `ruff`, `mypy`, `pre-commit`, `types-PyYAML`.
+Dependencies: `pydantic`, `pydantic-settings`, `pyyaml`, `httpx`, `astral`, `typer`. Dev: `pytest`,
+`ruff`, `mypy`, `pre-commit`, `types-PyYAML`. The installed `.venv` is 125 MB, mostly mypy and ruff,
+on My_passport.
 
 ## Phase 1: Ingest and the recorder (spec §1)
 

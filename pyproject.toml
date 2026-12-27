@@ -1,0 +1,67 @@
+[project]
+name = "golden_blue"
+version = "0.1.0"
+description = "Alerts when the weather at a tracked location suits a kind of photography."
+readme = "README.md"
+requires-python = ">=3.13"
+license = { file = "LICENSE" }
+dependencies = [
+    "astral>=3.2",
+    "httpx>=0.27",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.5",
+    "pyyaml>=6",
+    "typer>=0.12",
+]
+
+[project.scripts]
+golden-blue = "golden_blue.cli.app:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pre-commit>=4",
+    "pytest>=8",
+    "ruff>=0.8",
+    "types-PyYAML>=6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/golden_blue"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["src", "tests"]
+cache-dir = ".cache/ruff"
+
+[tool.ruff.lint]
+# E/W: pycodestyle. F: pyflakes. I: import sorting. UP: pyupgrade. B: bugbear. N: PEP 8 naming.
+# C4: comprehensions.
+select = ["E", "W", "F", "I", "UP", "B", "N", "C4"]
+ignore = ["E501"]  # the formatter owns line length
+
+[tool.ruff.lint.isort]
+known-first-party = ["golden_blue"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unused_ignores = true
+files = ["src", "tests"]
+cache_dir = ".cache/mypy"
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# importlib mode: test modules with the same basename in different folders don't clash, and no
+# __init__.py is needed in test folders.
+addopts = "--import-mode=importlib -q"
+cache_dir = ".cache/pytest"

@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# golden_blue: symlinks to the external drive (no trailing slash: a slash pattern doesn't match a symlink)
+/data
+/logs
+/.cache

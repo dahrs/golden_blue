@@ -321,7 +321,7 @@ A feature each user turns on or off.
 
 - `golden-blue replay <timestamp>` rebuilds a tick from `data/raw/` with `now` set to that timestamp.
   Notify always runs dry during a replay.
-- Acceptance tests replay recorded situations from `data/fixtures/` and check the opportunities and
+- Acceptance tests replay recorded situations from `tests/fixtures/` and check the opportunities and
   alerts. Every detector needs at least one recorded real positive case and one real negative case.
 - Fixtures are real cached responses copied from `data/raw/`, never hand-written.
 - No test uses the network, SMTP or the real clock.

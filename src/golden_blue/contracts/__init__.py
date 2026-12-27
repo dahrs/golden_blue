@@ -1,0 +1,8 @@
+"""Models that cross a stage boundary (spec §5)."""
+
+from __future__ import annotations
+
+from golden_blue.contracts.location import Location
+from golden_blue.contracts.time_window import TimeWindow
+
+__all__ = ["Location", "TimeWindow"]

@@ -1,0 +1,10 @@
+# Photography profiles (spec §3.4). The real profiles (street, landscape, astrophotography, ...) are
+# specified in Phase 6. Until then, `general` follows every v1 detector.
+general:
+  title: General
+  detectors:
+    sunset_color: {}
+    sunrise_color: {}
+    fog: {}
+    clear_distance: {}
+    blue_hour: {}

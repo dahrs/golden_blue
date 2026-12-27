@@ -5,7 +5,8 @@ and alerts each user when conditions look right for the kinds of photography the
 colourful sunset, fog, blue hour, clear dark skies or wet streets at dusk. Everything is calculated
 locally: today on a Raspberry Pi, and later possibly inside a desktop or phone app.
 
-**Status: design only.** The documents are written; no code yet. See `docs/ROADMAP.md` for what comes
+**Status: Phase 0 done.** The skeleton runs (settings, logging, config, a dry-run `tick`); no weather
+stage yet. See `docs/ROADMAP.md` for what comes
 next.
 
 ## Documentation
@@ -53,8 +54,48 @@ data  -> /media/dahrs/My_passport/golden_blue-data
 logs  -> /media/dahrs/My_passport/golden_blue-logs
 ```
 
-The drive must be mounted for anything to run. Setup and service commands will be added here in
-Phase 0 and Phase 5 of the roadmap.
+```
+.cache -> /media/dahrs/My_passport/golden_blue-cache   # ruff, mypy, pytest caches
+```
+
+The drive must be mounted for anything to run: `uv run` failing outright usually means it isn't.
+
+## Setup
+
+```bash
+# once per clone, after creating the four symlinks above
+uv sync                       # installs from uv.lock into .venv (about 125 MB)
+uv run pre-commit install     # ruff, mypy, pytest and file checks on every commit
+cp .env.example .env          # then fill in; .env is never committed
+```
+
+## Commands
+
+```bash
+uv run golden-blue tick --lat 48.8566 --lon 2.3522 --timezone Europe/Paris --name Paris
+```
+
+`tick` runs one dry-run tick for one location and prints a summary. In Phase 0 it validates the
+location and config and logs to `logs/golden_blue.log`; the stages arrive in later phases.
+`--now 2026-12-27T07:00:00+00:00` runs it as if at another time.
+
+## Checks
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pytest
+uv run pre-commit run --all-files   # everything CI runs, plus file checks
+```
+
+## Layout
+
+```
+src/golden_blue/   common/ (settings, logging, http), contracts/ (Location, TimeWindow), cli/
+config/            detectors.yaml, profiles.yaml, notify.yaml
+tests/unit/        mirrors src/golden_blue/
+tests/fixtures/    recorded real responses for tests
+```
 
 ## License
 

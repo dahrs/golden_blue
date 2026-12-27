@@ -1,0 +1,27 @@
+# Service-wide defaults per detector (spec §7). Gates and soft factors are added with each detector
+# in Phase 3 (spec §3.3).
+sunset_color:
+  title: Sunset colour
+  min_score: 0.6
+  cooldown_h: 6
+  lead_time_h: 2
+sunrise_color:
+  title: Sunrise colour
+  min_score: 0.6
+  cooldown_h: 6
+  lead_time_h: 2
+fog:
+  title: Fog
+  min_score: 0.6
+  cooldown_h: 6
+  lead_time_h: 10  # decided the evening before (spec §4.2)
+clear_distance:
+  title: Clear distance
+  min_score: 0.6
+  cooldown_h: 6
+  lead_time_h: 2
+blue_hour:
+  title: Blue hour
+  min_score: 0.6
+  cooldown_h: 6
+  lead_time_h: 2

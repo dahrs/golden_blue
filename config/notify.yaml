@@ -1,0 +1,8 @@
+# Service-wide notification defaults (spec §4, §7). Per-user settings live in state.db (spec §8).
+daily_cap: 6
+upgrade_delta: 0.2
+# Used when a user turns quiet hours on without choosing a range (spec §4.5).
+# Quoted: unquoted 23:00 is read by YAML 1.1 as the number 1380.
+default_quiet_hours:
+  start: "23:00"
+  end: "07:00"
