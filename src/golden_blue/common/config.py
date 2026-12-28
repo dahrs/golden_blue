@@ -16,6 +16,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DETECTORS_FILE = "detectors.yaml"
 PROFILES_FILE = "profiles.yaml"
 NOTIFY_FILE = "notify.yaml"
+SOURCES_FILE = "sources.yaml"
 
 
 class Settings(BaseSettings):
@@ -82,12 +83,38 @@ class NotifyConfig(BaseModel):
     default_quiet_hours: QuietHoursRange
 
 
+class OpenMeteoConfig(BaseModel):
+    """docs/sources/open_meteo.md; ADR 0004."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    models: list[str] = Field(min_length=1)
+    update_interval_min: int = Field(ge=15)
+    max_age_min: int = Field(gt=0)
+    past_days: int = Field(ge=0, le=92)
+    forecast_days: int = Field(ge=1, le=16)
+
+    @model_validator(mode="after")
+    def _check_ages(self) -> Self:
+        if self.max_age_min < self.update_interval_min:
+            raise ValueError("open_meteo.max_age_min must be at least update_interval_min")
+        return self
+
+
+class SourcesConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    open_meteo: OpenMeteoConfig
+
+
 class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     detectors: dict[str, DetectorDefaults] = Field(min_length=1)
     profiles: dict[str, Profile] = Field(min_length=1)
     notify: NotifyConfig
+    sources: SourcesConfig
 
     @model_validator(mode="after")
     def _check_profile_detectors_exist(self) -> Self:
@@ -112,5 +139,6 @@ def load_app_config(config_dir: Path) -> AppConfig:
             "detectors": _read_yaml(config_dir / DETECTORS_FILE),
             "profiles": _read_yaml(config_dir / PROFILES_FILE),
             "notify": _read_yaml(config_dir / NOTIFY_FILE),
+            "sources": _read_yaml(config_dir / SOURCES_FILE),
         }
     )

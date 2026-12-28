@@ -1,0 +1,12 @@
+# Weather sources (ADR 0004). Each one's terms are in docs/sources/<source>.md and are binding.
+open_meteo:
+  enabled: true
+  # best_match picks the best regional model. Extra regional models come later, only inside their own
+  # domain (spike 01: outside it they silently fall back to a shared model).
+  models: [best_match]
+  # Never below 15: no model publishes faster, and every fetch costs about 3.9 calls of a 10 000-a-day budget.
+  update_interval_min: 15
+  # After this a cached reading is stale and unusable (spec §1.1).
+  max_age_min: 180
+  past_days: 1
+  forecast_days: 3
