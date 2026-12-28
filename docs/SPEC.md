@@ -84,7 +84,15 @@ a source that doesn't provide it leaves it `None`.
 | `aerosol_optical_depth` | –    | optional; air clarity                     |
 | `weather_code`        | –      | WMO code, if provided (fog = 45, 48)      |
 
-A **`WeatherPoint`** is those fields plus `valid_at` (UTC), `source` and `is_forecast`.
+A **`WeatherPoint`** is those fields plus `valid_at` (UTC), `source`, `model` (for multi-model sources),
+`is_forecast`, and the grid cell the source answered for (`grid_lat`, `grid_lon`, `grid_elevation_m`).
+
+**Cloud layers are not the same quantity in every source** (spike 01): Open-Meteo puts low below 3 km and
+high above 8 km; MET Norway puts low below 2 km and high above 5 km; METAR gives actual cloud bases.
+So a source's cloud layers stay in its own points. They are merged into `current` only between sources
+that define them the same way. Every other field is merged per field, as below. Units are converted at
+ingest, following the source: METAR visibility comes in statute miles as text (`"6+"`), its cloud bases in
+feet, and 7Timer gives codes.
 
 ### §1.3 Snapshot
 
@@ -94,6 +102,8 @@ A **`WeatherPoint`** is those fields plus `valid_at` (UTC), `source` and `is_for
 - `current`: the best `WeatherPoint` for `now`. A fresh observation is preferred; failing that, the
   forecast point nearest `now`. Fields are merged per field from the freshest source that has them, and
   each field records which source it came from.
+- `readings`: every source's and model's own points, kept side by side, so detectors can use how much
+  they agree as evidence.
 - `history`: points for the last 24 h, oldest first. Fog needs to know about recent rain and how the
   night cooled.
 - `forecast`: hourly (or finer) points for the next 24 h.

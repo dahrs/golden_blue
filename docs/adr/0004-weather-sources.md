@@ -1,7 +1,6 @@
 # 0004 Use every free weather source that adds detail
 
-- Status: accepted (sources chosen; per-region model choice and update intervals still to be measured,
-  roadmap Phase 1)
+- Status: accepted. Measured by spike 01 on 2026-12-27 ([report](../../spikes/01_sources/REPORT.md)).
 - Date: 2026-12-27
 
 ## Context
@@ -35,12 +34,15 @@ Rejected:
 
 Use all six free sources:
 
-1. **Open-Meteo forecast** is the backbone. Surface fields are fetched every 15 min. Pressure levels
-   are fetched hourly, since they only change with a model run. Horizon points (spec §2.3) get cloud
-   layers only. The model per location is chosen by the Phase 1 measurements; by default it is
-   `best_match`.
+1. **Open-Meteo forecast** is the backbone. Surface fields are fetched every 15 min where 15-min data
+   is native (North America, Central Europe, France), and hourly elsewhere. Pressure levels are fetched
+   hourly. Horizon points (spec §2.3) get cloud layers only. **Several models per location**: `best_match`
+   plus 2–3 models valid for the region, because the spike found them disagreeing by up to 76 points of
+   low cloud. Regional models are requested only inside their domain, since outside it they silently
+   fall back to a shared model.
 2. **Open-Meteo air quality**, every 3 h (CAMS runs twice a day).
-3. **METAR** from the nearest station within 50 km, every 30 min: the only true observations.
+3. **METAR** from the nearest station within 50 km **that reports visibility**, every 30 min: the only
+   true observations. Most of the stations nearest Montreal are climate stations without visibility.
 4. **MET Norway**, every 30 min in the Nordic countries and every 3 h elsewhere, mainly for its fog
    fraction. It is blocked until the operator chooses the contact for the User-Agent and accepts the
    terms.
@@ -54,13 +56,11 @@ It also keeps every source's own reading, so detectors can use agreement or disa
 
 ## Consequences
 
-- **Rate budget per weather key, estimated:**
-  - Open-Meteo: about 430 call-equivalents a day (96 surface fetches at about 2 calls each, 24
-    pressure-level fetches at about 4, 144 horizon fetches at 1), so the free tier allows roughly 20
-    weather keys.
-  - Sunsethue: about 40 credits a day, so roughly 25 keys.
-
-  Phase 1 measures the real counts. The lower number becomes the cap on locations (spec §1.5).
+- **Rate budget per weather key, measured** with Open-Meteo's `x-ratelimit-cost` header (about 0.1 call
+  per variable-day, per location): about 510 calls a day with native 15-min data and 320 without.
+  The free tier allows about 20–30 weather keys; that becomes the cap on locations (spec §1.5).
+  Sunsethue: 8 calls per location a day, and a limit of 50 requests a minute. Its credit cost per call
+  is still to be measured.
 - Attribution: every alert email ends with one line crediting Open-Meteo (CC BY 4.0), CAMS, MET Norway,
   7Timer and Sunsethue, as applicable.
 - **Every free tier here is non-commercial.** A public or paid app would need commercial plans
@@ -70,7 +70,8 @@ It also keeps every source's own reading, so detectors can use agreement or disa
   every client must follow are in [`docs/sources/met_norway.md`](../sources/met_norway.md).
 - 7Timer: the operator told the author of our usage on 2026-12-27, through the project's issue tracker, as
   its docs ask.
-- Sunsethue: the operator got a free personal API key on 2026-12-27. It is kept in `.env`.
+- Sunsethue: the operator got a free personal API key on 2026-12-27. It is kept in `.env` and sent in
+  an `x-api-key` header.
 - A source whose key or contact is missing stays off, in config, without blocking the others.
 - Contact details for User-Agent headers come from `.env`, never from code, and only after the operator
   has chosen them (CLAUDE.md, global privacy rule). The default User-Agent stays generic.
