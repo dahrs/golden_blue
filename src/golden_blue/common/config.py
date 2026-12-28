@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_from: str | None = None
 
+    # Weather sources that need the operator's own key or contact (ADR 0004). Empty keeps the source off.
+    met_norway_contact: str | None = None
+    sunsethue_api_key: SecretStr | None = None
+
 
 class DetectorDefaults(BaseModel):
     """Service-wide defaults for one detector. Gates and soft factors are added with each detector (Phase 3)."""
