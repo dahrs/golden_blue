@@ -45,9 +45,14 @@ on My_passport.
 - [ ] **Spike `spikes/01_sources/`**: at 2–3 test locations, measure what each source actually returns,
       how fresh it is, how Open-Meteo counts multi-variable and multi-location requests, and which
       Open-Meteo model is best per region. Update ADR 0004 with the numbers.
-- [ ] `contracts/`: `WeatherPoint`, `WeatherSnapshot`.
-- [ ] Source modules, in this order, each with its raw cache per weather key (gzipped JSON), a parser
-      and a recorded fixture: `open_meteo`, `open_meteo_air`, `metar`, `seven_timer`, `met_norway`,
+- [x] `contracts/`: `WeatherPoint`, `SourceReading`, `GridCell`, `PressureLevel`. `WeatherSnapshot` comes
+      with the merging step.
+- [x] `common/raw_cache.py`: the raw cache, which never stores a failure and never returns the future in
+      a replay.
+- [x] `ingest/open_meteo.py`: one request per location and model, cached, refetched at most every
+      15 min, units checked, 429 stops the source. Terms: `docs/sources/open_meteo.md`.
+- [ ] The other source modules, in this order, each with its raw cache, a parser, its terms file and
+      a recorded fixture: `metar`, `seven_timer`, `met_norway`,
       `sunsethue`. Per-field merging into `current` arrives with the second one.
 - [ ] A minimal `accounts` with locations only: `golden-blue location add|list|remove` in `state.db`.
       The recorder needs to know what to record.

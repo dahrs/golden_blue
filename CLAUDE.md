@@ -143,8 +143,9 @@ run is the default everywhere except the service.
 
 ```
 src/golden_blue/
-  common/      config (Settings), logging, http client, units
-  contracts/   the stage output models: WeatherSnapshot, SkyContext, Opportunity, Alert
+  common/      config (Settings), logging, http client, raw cache, errors, units
+  contracts/   the stage output models: SourceReading and WeatherPoint, then WeatherSnapshot, SkyContext,
+               Opportunity, Alert
   ingest/      one module per data source
   sky/         sun and moon positions, golden-hour and blue-hour windows (wraps astral)
   detect/      one module per detector, plus registry.py
@@ -152,7 +153,8 @@ src/golden_blue/
   notify/      email (SMTP) first, other channels later; dedupe, cooldown, quiet hours
   service/     the minute loop: runs a tick for every tracked location
   cli/         run, tick, user / location / subscribe commands, replay
-config/        detectors.yaml (default thresholds), profiles.yaml (photography profiles)
+config/        detectors.yaml (default thresholds), profiles.yaml (photography profiles),
+               sources.yaml (fetch intervals, models), notify.yaml
 tests/unit/, tests/acceptance/
 tests/fixtures/ recorded real responses for tests (committed)
 data/          raw/ (cached responses), state.db (symlinked, gitignored)

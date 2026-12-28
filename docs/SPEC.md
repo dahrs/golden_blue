@@ -83,6 +83,14 @@ a source that doesn't provide it leaves it `None`.
 | `pressure_hpa`        | hPa    | mean sea level                            |
 | `aerosol_optical_depth` | –    | optional; air clarity                     |
 | `weather_code`        | –      | WMO code, if provided (fog = 45, 48)      |
+| `wind_gust_ms`        | m/s    |                                           |
+| `cape_j_kg`           | J/kg   | convective energy: storm light            |
+| `freezing_level_m`    | m      |                                           |
+| `direct_radiation_w_m2`, `diffuse_radiation_w_m2` | W/m² | direct and diffuse sunlight |
+| `sunshine_s`          | s      | sunshine within the step                  |
+| `levels`              | –      | per pressure level: `hpa`, `cloud_pct`, `rel_humidity_pct` |
+
+`precip_mm` and `sunshine_s` cover the step ending at `valid_at`. Each point has `step_minutes` (60 or 15).
 
 A **`WeatherPoint`** is those fields plus `valid_at` (UTC), `source`, `model` (for multi-model sources),
 `is_forecast`, and the grid cell the source answered for (`grid_lat`, `grid_lon`, `grid_elevation_m`).
@@ -115,8 +123,9 @@ feet, and 7Timer gives codes.
 
 - A source is fetched only when its cached reading is older than `update_interval`. Otherwise the cache
   is used.
-- Every successful raw response is cached under `data/raw/<source>/<weather key>/<UTC date>/<UTC time>.json` (§1.5) before
-  it is parsed. Parsing reads from the cache, so any tick can be replayed (§6).
+- Every successful raw response is cached under
+  `data/raw/<source>/<weather key>/<variant>/<UTC date>/<UTC time>.json.gz` (§1.5) before it is parsed.
+  `variant` separates readings fetched apart, such as Open-Meteo's models (`common/raw_cache.py`). Parsing reads from the cache, so any tick can be replayed (§6).
 - A failed fetch raises inside the source. `ingest` catches that source's error, logs a WARNING, and
   goes on with the other sources and any still-fresh cached reading. A failure is never written to the
   cache.
@@ -344,6 +353,7 @@ A feature each user turns on or off.
 - `config/detectors.yaml`: the defaults for each detector: `enabled`, `min_score`, `cooldown_h`,
   `lead_time_h`, the gate thresholds and the soft factors (`poor`, `ideal`, `weight`).
 - `config/profiles.yaml`: the photography profiles (§3.4).
+- `config/sources.yaml`: per source: `enabled`, how often to fetch, the maximum age, which models.
 - `config/notify.yaml`: service-wide defaults: daily cap, `upgrade_delta`, the default quiet-hours
   range, the SMTP sender.
 - `.env`: secrets only (SMTP host, user and password, API keys). Recipients are users' data (§8), not

@@ -5,8 +5,8 @@ and alerts each user when conditions look right for the kinds of photography the
 colourful sunset, fog, blue hour, clear dark skies or wet streets at dusk. Everything is calculated
 locally: today on a Raspberry Pi, and later possibly inside a desktop or phone app.
 
-**Status: Phase 0 done.** The skeleton runs (settings, logging, config, a dry-run `tick`); no weather
-stage yet. See `docs/ROADMAP.md` for what comes
+**Status: Phase 1 in progress.** The skeleton runs (settings, logging, config, a dry-run `tick`). The
+first weather source, Open-Meteo, is implemented and tested but not yet wired into `tick`. See `docs/ROADMAP.md` for what comes
 next.
 
 ## Documentation
@@ -92,8 +92,9 @@ uv run pre-commit run --all-files   # everything CI runs, plus file checks
 ## Layout
 
 ```
-src/golden_blue/   common/ (settings, logging, http), contracts/ (Location, TimeWindow), cli/
-config/            detectors.yaml, profiles.yaml, notify.yaml
+src/golden_blue/   common/ (settings, logging, http, raw cache), contracts/ (Location, TimeWindow, weather),
+                   ingest/ (open_meteo), cli/
+config/            detectors.yaml, profiles.yaml, notify.yaml, sources.yaml
 tests/unit/        mirrors src/golden_blue/
 tests/fixtures/    recorded real responses for tests
 ```
