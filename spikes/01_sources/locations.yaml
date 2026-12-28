@@ -1,0 +1,16 @@
+# Test locations for the source spike (roadmap Q1). Coordinates and elevations are approximate.
+- name: Montreal
+  lat: 45.5019
+  lon: -73.5674
+  elevation_m: 30
+  timezone: America/Toronto
+- name: Berlengas
+  lat: 39.4153
+  lon: -9.5069
+  elevation_m: 50
+  timezone: Europe/Lisbon
+- name: Kumano Hongu Taisha
+  lat: 33.8403
+  lon: 135.7733
+  elevation_m: 80
+  timezone: Asia/Tokyo
