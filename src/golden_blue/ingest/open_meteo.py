@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from collections.abc import Mapping, Sequence
@@ -12,9 +11,9 @@ from typing import Any, Final
 import httpx
 
 from golden_blue.common.config import OpenMeteoConfig
-from golden_blue.common.errors import SourceThrottledError
-from golden_blue.common.raw_cache import RawCache, RawEnvelope
+from golden_blue.common.raw_cache import RawCache
 from golden_blue.contracts import GridCell, Location, PressureLevel, SourceReading, WeatherPoint
+from golden_blue.ingest.open_meteo_base import Params, fetch_envelope, parse_items, parse_rows
 
 log = logging.getLogger(__name__)
 
@@ -56,8 +55,6 @@ MINUTELY_15_VARIABLES: Final = (
     "weather_code", "cape", "sunshine_duration",
 )  # fmt: skip
 
-Params = dict[str, str | int | float]
-
 
 def build_params(location: Location, model: str, cfg: OpenMeteoConfig) -> Params:
     return {
@@ -83,41 +80,24 @@ def fetch(
     *,
     offline: bool = False,
 ) -> SourceReading:
-    """Return Open-Meteo's reading for one location and model, from the cache when it is fresh enough.
+    """Return Open-Meteo's forecast for one location and model, from the cache when it is fresh enough.
 
-    Open-Meteo's terms are binding on this code (docs/sources/open_meteo.md):
-    - Free API for non-commercial use only (rule 1).
-    - Budget: under 10 000 calls a day, 5 000 an hour, 600 a minute; a request of more than 10 variables
-      counts as several. The cost of each response (`x-ratelimit-cost`) is logged (rule 2).
-    - Never refetch the same location and model within `update_interval_min`, at least 15 min (rule 3).
-    - 429 raises SourceThrottledError, never a retry loop (rule 4).
-    - Generic User-Agent only (rule 6); the data is credited CC BY 4.0 in every alert (rule 5).
-
-    `offline=True` (replay) never touches the network: the newest cached response fetched at or before
-    `now` is used, and LookupError is raised if there is none.
+    Open-Meteo's terms are binding (docs/sources/open_meteo.md). They are enforced in
+    `open_meteo_base.fetch_envelope`, which sends the request: non-commercial use, under 10 000 calls a
+    day, no refetch within 15 minutes, 429 stops the source, and a generic User-Agent.
     """
-    cached = cache.latest(SOURCE, location.weather_key, model, at=now)
-    interval = timedelta(minutes=max(cfg.update_interval_min, 15))
-    if cached is not None and (offline or now - cached.fetched_at < interval):
-        envelope = cached
-    elif offline:
-        raise LookupError(f"no cached {SOURCE}/{model} response for {location.weather_key} at or before {now}")
-    else:
-        params = build_params(location, model, cfg)
-        response = client.get(URL, params=params)
-        if response.status_code == 429:
-            raise SourceThrottledError(SOURCE, response.text[:200])
-        response.raise_for_status()
-        envelope = RawEnvelope.from_response(now, params, response)
-        cache.save(SOURCE, location.weather_key, model, envelope)
-        log.debug(
-            "fetched %s model=%s key=%s cost=%s remaining=%s",
-            SOURCE,
-            model,
-            location.weather_key,
-            response.headers.get("x-ratelimit-cost"),
-            response.headers.get("x-ratelimit-remaining"),
-        )
+    envelope = fetch_envelope(
+        client,
+        cache,
+        source=SOURCE,
+        url=URL,
+        key=location.weather_key,
+        variant=model,
+        params=build_params(location, model, cfg),
+        now=now,
+        update_interval=timedelta(minutes=cfg.update_interval_min),
+        offline=offline,
+    )
     readings = parse(envelope.body, envelope.fetched_at, model)
     if len(readings) != 1:
         raise ValueError(f"expected 1 location in the {SOURCE} response, got {len(readings)}")
@@ -126,57 +106,34 @@ def fetch(
 
 def parse(body: str, fetched_at: datetime, model: str) -> list[SourceReading]:
     """Parse a response body: one object for one location, or a list for a batched request."""
-    data: object = json.loads(body)
-    items = data if isinstance(data, list) else [data]
-    return [_parse_location(item, fetched_at, model) for item in items]
-
-
-def _parse_location(item: object, fetched_at: datetime, model: str) -> SourceReading:
-    if not isinstance(item, dict):
-        raise ValueError(f"unexpected {SOURCE} response item: {type(item).__name__}")
-    if item.get("error"):
-        raise ValueError(f"{SOURCE} error: {item.get('reason')}")
-    if item.get("utc_offset_seconds") != 0:
-        raise ValueError(f"{SOURCE} times must be UTC, got offset {item.get('utc_offset_seconds')}")
     fetched_at = fetched_at.astimezone(UTC)
-    return SourceReading(
-        source=SOURCE,
-        model=model,
-        fetched_at=fetched_at,
-        grid=GridCell(lat=item["latitude"], lon=item["longitude"], elevation_m=item.get("elevation")),
-        cloud_layer_bounds_m=CLOUD_LAYER_BOUNDS_M,
-        hourly=_parse_block(item.get("hourly"), item.get("hourly_units"), 60, fetched_at),
-        minutely_15=_parse_block(item.get("minutely_15"), item.get("minutely_15_units"), 15, fetched_at),
-    )
+    return [
+        SourceReading(
+            source=SOURCE,
+            model=model,
+            fetched_at=fetched_at,
+            grid=GridCell(lat=item["latitude"], lon=item["longitude"], elevation_m=item.get("elevation")),
+            cloud_layer_bounds_m=CLOUD_LAYER_BOUNDS_M,
+            hourly=_points(item.get("hourly"), item.get("hourly_units"), 60, fetched_at),
+            minutely_15=_points(item.get("minutely_15"), item.get("minutely_15_units"), 15, fetched_at),
+        )
+        for item in parse_items(SOURCE, body)
+    ]
 
 
-def _parse_block(block: object, units: object, step_minutes: int, fetched_at: datetime) -> tuple[WeatherPoint, ...]:
-    if block is None:
-        return ()
-    if not isinstance(block, dict) or not isinstance(units, dict):
-        raise ValueError(f"malformed {SOURCE} block")
-    times = [datetime.fromisoformat(t).replace(tzinfo=UTC) for t in block["time"]]
-    columns: dict[str, list[Any]] = {name: values for name, values in block.items() if name != "time"}
-    for name, values in columns.items():
-        if len(values) != len(times):
-            raise ValueError(f"{SOURCE} column {name} has {len(values)} values for {len(times)} times")
-    _check_units(columns, units)
+def _expected_unit(name: str) -> str | None:
+    if name in _SURFACE:
+        return _SURFACE[name][1]
+    if _LEVEL_RE.match(name):
+        return "%"
+    return None  # a variable we don't use (e.g. is_day)
+
+
+def _points(block: object, units: object, step_minutes: int, fetched_at: datetime) -> tuple[WeatherPoint, ...]:
     return tuple(
-        _point(times[i], step_minutes, fetched_at, {name: values[i] for name, values in columns.items()})
-        for i in range(len(times))
+        _point(valid_at, step_minutes, fetched_at, row)
+        for valid_at, row in parse_rows(SOURCE, block, units, _expected_unit)
     )
-
-
-def _check_units(columns: Mapping[str, object], units: Mapping[str, object]) -> None:
-    for name in columns:
-        if name in _SURFACE:
-            expected = _SURFACE[name][1]
-        elif _LEVEL_RE.match(name):
-            expected = "%"
-        else:
-            continue  # a variable we don't use (e.g. is_day): ignored, so no unit to check
-        if units.get(name) != expected:
-            raise ValueError(f"{SOURCE} {name} unit changed: expected {expected!r}, got {units.get(name)!r}")
 
 
 def _point(valid_at: datetime, step_minutes: int, fetched_at: datetime, row: Mapping[str, Any]) -> WeatherPoint:
