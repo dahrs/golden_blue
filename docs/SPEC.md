@@ -81,7 +81,8 @@ a source that doesn't provide it leaves it `None`.
 | `cloud_base_m`        | m      | lowest ceiling, if reported               |
 | `precip_mm`           | mm     | in the hour ending at `valid_at`          |
 | `pressure_hpa`        | hPa    | mean sea level                            |
-| `aerosol_optical_depth` | –    | optional; air clarity                     |
+| `aerosol_optical_depth` | –    | whole column at 550 nm; air clarity, haze |
+| `dust_ug_m3`, `pm2_5_ug_m3` | μg/m³ | near-surface dust and fine particles  |
 | `weather_code`        | –      | WMO code, if provided (fog = 45, 48)      |
 | `wind_gust_ms`        | m/s    |                                           |
 | `cape_j_kg`           | J/kg   | convective energy: storm light            |

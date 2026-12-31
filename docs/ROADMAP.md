@@ -51,9 +51,14 @@ on My_passport.
       a replay.
 - [x] `ingest/open_meteo.py`: one request per location and model, cached, refetched at most every
       15 min, units checked, 429 stops the source. Terms: `docs/sources/open_meteo.md`.
+- [x] `ingest/open_meteo_air.py`: aerosols, dust, PM2.5 from CAMS, every 3 h; it shares
+      `open_meteo_base` (cached request, response checks) with the forecast. Terms:
+      `docs/sources/open_meteo_air.md`.
 - [ ] The other source modules, in this order, each with its raw cache, a parser, its terms file and
       a recorded fixture: `metar`, `seven_timer`, `met_norway`,
-      `sunsethue`. Per-field merging into `current` arrives with the second one.
+      `sunsethue`.
+- [ ] `contracts/` `WeatherSnapshot` and `ingest/snapshot.py`: build the snapshot from the readings,
+      merging into `current` per field only where sources define the field the same way (spec §1.3).
 - [ ] A minimal `accounts` with locations only: `golden-blue location add|list|remove` in `state.db`.
       The recorder needs to know what to record.
 - [ ] `golden-blue record`: the loop, fetching and caching only, for every tracked location. **Start it

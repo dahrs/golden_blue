@@ -1,7 +1,9 @@
 # Open-Meteo: terms we must follow
 
-Binding, like every source's terms (CLAUDE.md, "Rules that are easy to break"). The function that sends
-the requests, `golden_blue.ingest.open_meteo.fetch`, repeats these rules in its docstring.
+Binding, like every source's terms (CLAUDE.md, "Rules that are easy to break"). They cover both Open-Meteo
+APIs we use: the forecast (`ingest/open_meteo.py`) and air quality (`ingest/open_meteo_air.py`, extra
+rules in `open_meteo_air.md`). The function that sends every request to either,
+`golden_blue.ingest.open_meteo_base.fetch_envelope`, repeats these rules in its docstring.
 
 - Terms: https://open-meteo.com/en/terms. Pricing: https://open-meteo.com/en/pricing. Docs:
   https://open-meteo.com/en/docs. Read on 2026-12-27. **Re-read when this file is more than 6 months
@@ -12,7 +14,8 @@ the requests, `golden_blue.ingest.open_meteo.fetch`, repeats these rules in its 
 1. **Non-commercial use only** on the free API (`api.open-meteo.com`). Subscriptions or advertising
    count as commercial. A public or paid app needs a commercial plan, on `customer-api.open-meteo.com`
    with an `apikey` (roadmap Q8).
-2. **Stay under 10 000 calls a day, 5 000 an hour and 600 a minute** (300 000 a month). A request with
+2. **Stay under 10 000 calls a day, 5 000 an hour and 600 a minute** (300 000 a month), counting both
+   APIs together. A request with
    more than 10 variables, or more than 2 weeks for one location, counts as several calls. The real cost
    of each response is in its `x-ratelimit-cost` header: about 3.9 calls per location for our full
    request (spike 01). It is logged at DEBUG.
