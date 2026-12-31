@@ -16,6 +16,7 @@ def test_load_app_config_reads_repo_config(config_dir: Path) -> None:
     assert set(config.profiles["general"].detectors) == set(config.detectors)
     assert config.notify.default_quiet_hours.start == time(23, 0)
     assert config.sources.open_meteo.update_interval_min >= 15
+    assert config.sources.open_meteo_air.domains == "auto"
 
 
 def test_load_app_config_rejects_profile_with_unknown_detector(tmp_path: Path, config_dir: Path) -> None:

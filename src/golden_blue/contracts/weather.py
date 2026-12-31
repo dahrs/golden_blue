@@ -56,6 +56,11 @@ class WeatherPoint(BaseModel):
     diffuse_radiation_w_m2: float | None = Field(default=None, ge=0)
     # Over the step ending at valid_at.
     sunshine_s: float | None = Field(default=None, ge=0)
+    # Air clarity (Open-Meteo air quality, from CAMS): whole-column aerosol optical depth at 550 nm, and
+    # near-surface concentrations.
+    aerosol_optical_depth: float | None = Field(default=None, ge=0)
+    dust_ug_m3: float | None = Field(default=None, ge=0)
+    pm2_5_ug_m3: float | None = Field(default=None, ge=0)
     levels: tuple[PressureLevel, ...] = ()
 
     @field_validator("valid_at")

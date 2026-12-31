@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import time
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
@@ -102,10 +102,30 @@ class OpenMeteoConfig(BaseModel):
         return self
 
 
+class OpenMeteoAirConfig(BaseModel):
+    """docs/sources/open_meteo_air.md; ADR 0004."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    domains: Literal["auto", "cams_europe", "cams_global"] = "auto"
+    update_interval_min: int = Field(ge=15)
+    max_age_min: int = Field(gt=0)
+    past_days: int = Field(ge=0, le=92)
+    forecast_days: int = Field(ge=1, le=7)
+
+    @model_validator(mode="after")
+    def _check_ages(self) -> Self:
+        if self.max_age_min < self.update_interval_min:
+            raise ValueError("open_meteo_air.max_age_min must be at least update_interval_min")
+        return self
+
+
 class SourcesConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     open_meteo: OpenMeteoConfig
+    open_meteo_air: OpenMeteoAirConfig
 
 
 class AppConfig(BaseModel):

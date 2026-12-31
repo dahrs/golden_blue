@@ -10,3 +10,14 @@ open_meteo:
   max_age_min: 180
   past_days: 1
   forecast_days: 3
+
+open_meteo_air:
+  enabled: true
+  # auto combines CAMS Europe (0.1°, hourly) and CAMS global (0.4°, 3-hourly). They are separate models
+  # and can disagree; the response doesn't say which one answered.
+  domains: auto
+  # CAMS runs twice a day, so every 3 h is enough (ADR 0004). Costs about 1 call per location.
+  update_interval_min: 180
+  max_age_min: 720
+  past_days: 1
+  forecast_days: 3
