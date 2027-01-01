@@ -105,20 +105,29 @@ feet, and 7Timer gives codes.
 
 ### §1.3 Snapshot
 
-`WeatherSnapshot` holds:
+Built by `ingest/snapshot.py`: `ingest()` fetches, and the pure `build_snapshot()` merges.
+`WeatherSnapshot` (`contracts/snapshot.py`) holds:
 - `taken_at`: the tick's `now`.
 - `location`.
-- `current`: the best `WeatherPoint` for `now`. A fresh observation is preferred; failing that, the
-  forecast point nearest `now`. Fields are merged per field from the freshest source that has them, and
-  each field records which source it came from.
-- `readings`: every source's and model's own points, kept side by side, so detectors can use how much
-  they agree as evidence.
-- `history`: points for the last 24 h, oldest first. Fog needs to know about recent rain and how the
-  night cooled.
-- `forecast`: hourly (or finer) points for the next 24 h.
+- `readings`: every source's and model's own `SourceReading`, kept side by side, stale ones included, so
+  detectors can use how much they agree as evidence.
+- `current`: one merged `WeatherPoint` for `now`, with `current_sources` recording, per field, the
+  source, model and `valid_at` it came from.
+- `cloud_layer_bounds_m`: the layer scheme of `current`'s cloud layers.
+- `history`: merged hourly points for the 24 whole hours ending with the current one, oldest first. Fog
+  needs to know about recent rain and how the night cooled.
+- `forecast`: merged hourly points for the 24 hours after that.
 - `horizon`: forecast points at sample positions toward the sunrise and sunset azimuths (§2.3), keyed by
-  distance in km. Empty if the source can't do it.
-- `stale_sources`: names of sources whose last reading is older than their `max_age`.
+  distance in km. Empty until horizon sampling is built.
+- `stale_sources`: sources whose newest reading is older than their `max_age`. They are kept in
+  `readings` but never merged.
+- `failed_sources`: the fetches that failed this tick, whether or not a cached reading replaced them.
+
+**Merging.** For a target time, each fresh reading offers its points nearest that time, within half
+their step: for `current`, the 15-min point and then the hourly one (their variables differ); for
+`history` and `forecast`, the hourly one only. Readings are ranked: observations first, then by most
+recent fetch, with ties kept in config order. Each field takes the first non-empty value in that order.
+Cloud layers come only from readings that share the layer scheme of the best-ranked reading that has any.
 
 ### §1.4 Invariants
 

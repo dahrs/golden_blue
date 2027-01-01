@@ -6,8 +6,7 @@ colourful sunset, fog, blue hour, clear dark skies or wet streets at dusk. Every
 locally: today on a Raspberry Pi, and later possibly inside a desktop or phone app.
 
 **Status: Phase 1 in progress.** The skeleton runs (settings, logging, config, a dry-run `tick`). The
-first weather sources, the Open-Meteo forecast and air quality, are implemented and tested, but not
-yet wired into `tick`. See `docs/ROADMAP.md` for what comes
+first weather sources, the Open-Meteo forecast and air quality, are merged into a snapshot by `tick`. See `docs/ROADMAP.md` for what comes
 next.
 
 ## Documentation
@@ -77,9 +76,11 @@ cp .env.example .env          # then fill in; .env is never committed
 uv run golden-blue tick --lat 48.8566 --lon 2.3522 --timezone Europe/Paris --name Paris
 ```
 
-`tick` runs one dry-run tick for one location and prints a summary. In Phase 0 it validates the
-location and config and logs to `logs/golden_blue.log`; the stages arrive in later phases.
-`--now 2026-12-27T07:00:00+00:00` runs it as if at another time.
+`tick` runs one dry-run tick for one location. It fetches the weather sources (Open-Meteo forecast and air
+quality, cached under `data/raw/`), merges them into a snapshot, prints a summary, and logs to
+`logs/golden_blue.log`. The detectors and alerts arrive in later phases.
+`--now 2026-12-27T21:40:00+00:00` replays the tick as if at that time, from the cache only, with no
+network.
 
 ## Checks
 
