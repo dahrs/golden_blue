@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -149,21 +148,6 @@ def test_fetch_server_error_raises_and_caches_nothing(tmp_path: Path, cfg: OpenM
         with pytest.raises(httpx.HTTPStatusError):
             open_meteo.fetch(client, RawCache(tmp_path), MONTREAL, "best_match", NOW, cfg)
     assert not any(tmp_path.rglob("*.json.gz"))
-
-
-def test_readings_for_skips_failing_model_with_warning(
-    tmp_path: Path, cfg: OpenMeteoConfig, caplog: pytest.LogCaptureFixture
-) -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.params["models"] == "broken_model":
-            return httpx.Response(400, text='{"error": true, "reason": "unknown model"}')
-        return httpx.Response(200, text=SINGLE.body)
-
-    two_models = cfg.model_copy(update={"models": ["best_match", "broken_model", "best_match"]})
-    with _client(handler) as client, caplog.at_level(logging.WARNING):
-        readings = open_meteo.readings_for(client, RawCache(tmp_path), MONTREAL, NOW, two_models)
-    assert [r.model for r in readings] == ["best_match"]
-    assert "broken_model" in caplog.text
 
 
 def test_fixture_envelope_round_trips_through_cache(tmp_path: Path) -> None:

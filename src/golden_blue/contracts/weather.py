@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
@@ -76,6 +77,8 @@ class SourceReading(BaseModel):
 
     source: str
     model: str | None = None
+    # An observation (METAR) outranks any forecast when building the snapshot (spec §1.3).
+    kind: Literal["observation", "forecast"] = "forecast"
     fetched_at: AwareDatetime
     grid: GridCell
     # Upper bounds of the low and mid cloud layers, in metres. They differ between sources, so cloud

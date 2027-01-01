@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
@@ -151,26 +151,3 @@ def _point(valid_at: datetime, step_minutes: int, fetched_at: datetime, row: Map
         levels=tuple(PressureLevel(hpa=hpa, **values) for hpa, values in sorted(levels.items(), reverse=True)),
         **fields,
     )
-
-
-def readings_for(
-    client: httpx.Client,
-    cache: RawCache,
-    location: Location,
-    now: datetime,
-    cfg: OpenMeteoConfig,
-    *,
-    offline: bool = False,
-) -> list[SourceReading]:
-    """One reading per configured model. A failing model is logged and skipped (spec §1.4)."""
-    readings: list[SourceReading] = []
-    for model in _unique(cfg.models):
-        try:
-            readings.append(fetch(client, cache, location, model, now, cfg, offline=offline))
-        except (httpx.HTTPError, LookupError, ValueError) as exc:
-            log.warning("%s model=%s key=%s failed: %s", SOURCE, model, location.weather_key, exc)
-    return readings
-
-
-def _unique(values: Sequence[str]) -> list[str]:
-    return list(dict.fromkeys(values))
